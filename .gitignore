@@ -1,0 +1,9 @@
+# Never publish the source workbook or unencrypted data.
+*.xlsx
+*.xlsm
+*.xls
+*.csv
+~$*
+data/*.json
+.env
+__pycache__/
