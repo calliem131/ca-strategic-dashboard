@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>History | Strategic Goals Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <img src="assets/logo.png" alt="California's Credit Unions — Powered by Fuel Solutions">
+    <div class="brand-text">
+      <h1>Strategic Goals Dashboard</h1>
+      <p>Board of Directors reporting view</p>
+    </div>
+  </div>
+  <div class="header-right">
+    <nav class="site-nav" aria-label="Pages">
+      <a href="index.html">Goals</a>
+      <a href="history.html" aria-current="page">History</a>
+    </nav>
+    <span id="publishedStatus"></span>
+    <button type="button" class="signout" id="signoutBtn" hidden>Sign out</button>
+  </div>
+</header>
+
+<main id="lockArea" hidden>
+  <form class="lock" id="lockForm">
+    <h2>Board access</h2>
+    <p>Enter the board passphrase to view the dashboard.</p>
+    <label for="passInput">Passphrase</label>
+    <input type="password" id="passInput" autocomplete="current-password" required>
+    <button type="submit" id="unlockBtn">View dashboard</button>
+    <div class="lock-error" id="lockError" role="alert"></div>
+    <div class="lock-session">You'll stay signed in until you close this browser tab.</div>
+  </form>
+</main>
+
+<main id="content" hidden style="max-width:1160px;">
+  <section class="panel">
+    <h2>Status by reporting period</h2>
+    <p class="panel-sub">Oldest on the left, most recent on the right.</p>
+    <div id="statusTable"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Inputs by reporting period</h2>
+    <div class="filter">
+      <label for="goalFilter">Goal</label>
+      <select id="goalFilter"></select>
+    </div>
+    <div id="inputsTable"></div>
+  </section>
+</main>
+
+<script src="data/dashboard.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(function(){
+  var esc = Dashboard.esc;
+
+  function uniqueSorted(values){
+    return values.filter(function(v, i, a){ return a.indexOf(v) === i; }).sort();
+  }
+
+  function renderStatus(data){
+    var hist = data.history || [];
+    var el = document.getElementById("statusTable");
+    if (!hist.length){ el.innerHTML = '<p class="panel-sub">No history recorded yet.</p>'; return; }
+    var dates = uniqueSorted(hist.map(function(h){ return h.Date; }));
+    var head = "<tr><th>Goal</th>" + dates.map(function(d){ return "<th>" + esc(Dashboard.formatDate(d)) + "</th>"; }).join("") + "</tr>";
+    var body = (data.goals || []).map(function(g){
+      var cells = dates.map(function(d){
+        var h = hist.filter(function(x){ return x.GoalID === g.GoalID && x.Date === d; })[0];
+        if (!h) return "<td></td>";
+        return '<td><span class="status-pill pill-' + Dashboard.statusKey(h.Status) + '">' + esc(h.Status) + "</span></td>";
+      }).join("");
+      return '<tr><td class="rowhead">' + esc(g.GoalName) + "</td>" + cells + "</tr>";
+    }).join("");
+    el.innerHTML = '<table class="trend"><thead>' + head + "</thead><tbody>" + body + "</tbody></table>";
+  }
+
+  function renderInputs(data, goalId){
+    var rows = (data.inputsHistory || []).filter(function(r){ return r.GoalID === goalId; });
+    var el = document.getElementById("inputsTable");
+    if (!rows.length){ el.innerHTML = '<p class="panel-sub">No input history recorded for this goal yet.</p>'; return; }
+    var dates = uniqueSorted(rows.map(function(r){ return r.Date; }));
+    var keys = [];
+    rows.forEach(function(r){
+      var k = r.Category + "|" + r.InputName;
+      if (keys.indexOf(k) === -1) keys.push(k);
+    });
+    var head = "<tr><th>Input</th>" + dates.map(function(d){ return "<th>" + esc(Dashboard.formatDate(d)) + "</th>"; }).join("") + "</tr>";
+    var lastCat = null;
+    var body = keys.map(function(k){
+      var parts = k.split("|");
+      var cat = parts[0], name = parts.slice(1).join("|");
+      var catRow = "";
+      if (cat !== lastCat){
+        catRow = '<tr class="cat-row"><td colspan="' + (dates.length + 1) + '">' + esc(cat) + "</td></tr>";
+        lastCat = cat;
+      }
+      var cells = dates.map(function(d){
+        var r = rows.filter(function(x){ return x.Category === cat && x.InputName === name && x.Date === d; })[0];
+        return '<td class="num">' + (r ? esc(r.Value) : "") + "</td>";
+      }).join("");
+      return catRow + '<tr><td class="rowhead">' + esc(name) + "</td>" + cells + "</tr>";
+    }).join("");
+    el.innerHTML = '<table class="trend"><thead>' + head + "</thead><tbody>" + body + "</tbody></table>";
+  }
+
+  Dashboard.init(function(data){
+    renderStatus(data);
+    var sel = document.getElementById("goalFilter");
+    sel.innerHTML = (data.goals || []).map(function(g){
+      return '<option value="' + esc(g.GoalID) + '">' + esc(g.GoalName) + "</option>";
+    }).join("");
+    sel.addEventListener("change", function(){ renderInputs(data, sel.value); });
+    if (sel.value) renderInputs(data, sel.value);
+  });
+})();
+</script>
+</body>
+</html>

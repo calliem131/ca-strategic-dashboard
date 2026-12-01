@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Strategic Goals Dashboard | California's Credit Unions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <img src="assets/logo.png" alt="California's Credit Unions — Powered by Fuel Solutions">
+    <div class="brand-text">
+      <h1>Strategic Goals Dashboard</h1>
+      <p>Board of Directors reporting view</p>
+    </div>
+  </div>
+  <div class="header-right">
+    <nav class="site-nav" aria-label="Pages">
+      <a href="index.html" aria-current="page">Goals</a>
+      <a href="history.html">History</a>
+    </nav>
+    <span id="publishedStatus"></span>
+    <button type="button" class="signout" id="signoutBtn" hidden>Sign out</button>
+  </div>
+</header>
+
+<main id="lockArea" hidden>
+  <form class="lock" id="lockForm">
+    <h2>Board access</h2>
+    <p>Enter the board passphrase to view the dashboard.</p>
+    <label for="passInput">Passphrase</label>
+    <input type="password" id="passInput" autocomplete="current-password" required>
+    <button type="submit" id="unlockBtn">View dashboard</button>
+    <div class="lock-error" id="lockError" role="alert"></div>
+    <div class="lock-session">You'll stay signed in until you close this browser tab.</div>
+  </form>
+</main>
+
+<main id="content" hidden>
+  <p class="lede">Click a strategic goal below for its full status detail, supporting evidence, and underlying inputs.</p>
+  <div id="gridWrap">
+    <div class="empty-state" id="emptyState" style="display:none;">
+      <p>No data is available on this page yet. Please contact the dashboard administrator.</p>
+    </div>
+    <div class="grid" id="grid" style="display:none;"></div>
+  </div>
+</main>
+
+<div class="overlay" id="overlay">
+  <button class="modal-close" id="modalCloseBtn" type="button" aria-label="Close">✕</button>
+  <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
+</div>
+
+<script src="data/dashboard.js"></script>
+<script src="assets/app.js"></script>
+<script>
+(function(){
+  var esc = Dashboard.esc;
+  var state = { goals: [], inputs: [] };
+
+  function pillClass(status){ return "pill-" + Dashboard.statusKey(status); }
+  function textClass(status){ return "state-" + Dashboard.statusKey(status); }
+
+  function truncate(str, n){
+    str = (str || "").toString();
+    if (str.length <= n) return str;
+    return str.slice(0, n - 1).trim() + "…";
+  }
+
+  function render(){
+    var grid = document.getElementById("grid");
+    var empty = document.getElementById("emptyState");
+    grid.innerHTML = "";
+    if (!state.goals.length){
+      grid.style.display = "none";
+      empty.style.display = "block";
+      return;
+    }
+    empty.style.display = "none";
+    grid.style.display = "grid";
+
+    state.goals.forEach(function(g, idx){
+      var box = document.createElement("div");
+      box.className = "goal-box";
+      box.tabIndex = 0;
+      box.setAttribute("role", "button");
+      box.setAttribute("aria-label", "View detail for " + g.GoalName);
+
+      var num = document.createElement("div");
+      num.className = "goal-number";
+      num.textContent = "Strategic Goal " + (idx + 1);
+      box.appendChild(num);
+
+      var name = document.createElement("div");
+      name.className = "goal-name " + textClass(g.Status);
+      name.textContent = g.GoalName;
+      box.appendChild(name);
+
+      var pill = document.createElement("span");
+      pill.className = "status-pill " + pillClass(g.Status);
+      pill.textContent = g.Status;
+      box.appendChild(pill);
+
+      var blurb = document.createElement("div");
+      blurb.className = "goal-blurb";
+      blurb.textContent = truncate(g.TrendExplanation, 120);
+      box.appendChild(blurb);
+
+      box.addEventListener("click", function(){ openModal(g); });
+      box.addEventListener("keydown", function(e){
+        if (e.key === "Enter" || e.key === " "){ e.preventDefault(); openModal(g); }
+      });
+      grid.appendChild(box);
+    });
+  }
+
+  function openModal(goal){
+    var modal = document.getElementById("modal");
+    var goalInputs = state.inputs.filter(function(i){ return i.GoalID === goal.GoalID; });
+
+    var categories = {};
+    var order = [];
+    goalInputs.forEach(function(i){
+      var cat = i.Category || "Other";
+      if (!categories[cat]) { categories[cat] = []; order.push(cat); }
+      categories[cat].push(i);
+    });
+
+    var detailsHtml = order.map(function(cat){
+      var rows = categories[cat].map(function(i){
+        return '<div class="input-row">' +
+          '<span class="input-name">' + esc(i.InputName) + '</span>' +
+          '<span class="input-value">' + esc(i.Value) + '</span>' +
+          (i.Detail ? '<span class="input-detail">' + esc(i.Detail) + '</span>' : '') +
+          '</div>';
+      }).join("");
+      return '<div class="category-block"><div class="category-title">' + esc(cat) + '</div>' + rows + '</div>';
+    }).join("");
+
+    modal.innerHTML =
+      '<div class="modal-eyebrow">Strategic Goal ' + esc(String(state.goals.indexOf(goal) + 1)) + '</div>' +
+      '<h2>' + esc(goal.GoalName) + '</h2>' +
+      (goal.BoardQuestion ? '<p class="modal-question">"' + esc(goal.BoardQuestion) + '"</p>' : '') +
+      '<div class="rf-block"><div class="rf-label">Status</div><div class="rf-value"><span class="status-pill ' + pillClass(goal.Status) + '">' + esc(goal.Status) + '</span></div></div>' +
+      '<div class="rf-block"><div class="rf-label">Trend Explanation</div><div class="rf-value">' + esc(goal.TrendExplanation) + '</div></div>' +
+      '<div class="rf-block"><div class="rf-label">Supporting Evidence</div><div class="rf-value">' + esc(goal.SupportingEvidence) + '</div></div>' +
+      '<div class="rf-block"><div class="rf-label">Board Consideration</div><div class="rf-value">' + esc(goal.BoardConsideration) + '</div></div>' +
+      '<div class="details-wrap">' +
+        '<button type="button" class="details-toggle" id="detailsToggle" aria-expanded="false">Details</button>' +
+        '<div class="details-panel" id="detailsPanel">' +
+          '<div style="padding-top:4px;">' +
+          (detailsHtml || '<p style="color:var(--muted);font-size:13.5px;">No input detail available.</p>') +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    var toggle = document.getElementById("detailsToggle");
+    var panel = document.getElementById("detailsPanel");
+    toggle.addEventListener("click", function(){
+      var isOpen = toggle.getAttribute("aria-expanded") === "true";
+      if (isOpen){
+        panel.style.maxHeight = panel.scrollHeight + "px";
+        requestAnimationFrame(function(){ panel.style.maxHeight = "0px"; });
+        toggle.setAttribute("aria-expanded", "false");
+      } else {
+        toggle.setAttribute("aria-expanded", "true");
+        panel.style.maxHeight = panel.scrollHeight + "px";
+      }
+    });
+    panel.addEventListener("transitionend", function(){
+      if (toggle.getAttribute("aria-expanded") === "true"){ panel.style.maxHeight = "none"; }
+    });
+
+    document.getElementById("overlay").classList.add("open");
+    document.body.style.overflow = "hidden";
+  }
+
+  function closeModal(){
+    document.getElementById("overlay").classList.remove("open");
+    document.body.style.overflow = "";
+  }
+
+  document.getElementById("modalCloseBtn").addEventListener("click", closeModal);
+  document.getElementById("overlay").addEventListener("click", function(e){
+    if (e.target.id === "overlay") closeModal();
+  });
+  document.addEventListener("keydown", function(e){ if (e.key === "Escape") closeModal(); });
+
+  Dashboard.init(function(data){
+    state.goals = data.goals || [];
+    state.inputs = data.inputs || [];
+    render();
+  });
+})();
+</script>
+</body>
+</html>
